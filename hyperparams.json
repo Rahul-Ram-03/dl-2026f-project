@@ -1,0 +1,8 @@
+{
+	"lr": -1,
+	"lr_schedule": [],
+	"batch_size": -1,
+	"epochs": -1,
+	"momentum": -1,
+	"seed": 42
+}
