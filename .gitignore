@@ -1,4 +1,5 @@
 hyperparams-local.json
+requirements-local.txt
 checkpoints
 data
 models
