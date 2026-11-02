@@ -3,3 +3,4 @@ requirements-local.txt
 checkpoints
 data
 models
+.DS_Store
