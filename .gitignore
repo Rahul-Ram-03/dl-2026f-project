@@ -4,3 +4,4 @@ checkpoints
 data
 models
 .DS_Store
+.venv
