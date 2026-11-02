@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from math import sqrt
+from transformers import AutoModel
 
 def pool(x, attention_mask, pooling_type: str = "cls"):
     """
@@ -23,15 +24,35 @@ def pool(x, attention_mask, pooling_type: str = "cls"):
     
     else:
         raise ValueError(f"Invalid pooling type: {pooling_type}")
-class TransformerEncoder(nn.Module):
+
+
+class BaseEncoder(nn.Module):
+    def __init__(self, pooling_type: str = "cls"):
+        super().__init__()
+        self.pooling_type = pooling_type
+        
+    def get_token_vectors(self, input_ids: torch.tensor, attention_mask: torch.tensor) -> torch.tensor:
+        """
+        Get the token vectors for the input ids
+        """
+        raise NotImplementedError()
+    
+    def forward(self, input_ids: torch.tensor, attention_mask: torch.tensor) -> torch.tensor:
+        """
+        Run a forward pass on the model
+        """
+        token_vectors = self.get_token_vectors(input_ids, attention_mask)
+        return pool(token_vectors, attention_mask, self.pooling_type)
+
+class TransformerEncoder(BaseEncoder):
     def __init__(self, n_layers: int, n_heads: int, emb_dim: int, hidden_dim: int, feed_forward_dim: int, pooling_type: str = "cls"):
+        super().__init__(pooling_type)
         self.n_layers = n_layers
         self.n_heads = n_heads
-        self.emb_dim =    emb_dim
+        self.emb_dim = emb_dim
         self.hidden_dim = hidden_dim
         self.feed_forward_dim = feed_forward_dim
         self.setup_model()
-        self.pooling_type = pooling_type
 
     def setup_model(self):
         """
@@ -40,8 +61,24 @@ class TransformerEncoder(nn.Module):
         self.model = None
         raise NotImplementedError()
 
-    def forward(self, x: torch.tensor) -> torch.tensor:
+class HFEncoder(BaseEncoder):
+    def __init__(self, model_name: str, pooling_type: str = "cls"):
+        super().__init__(pooling_type)
+        self.tokenizer_name = model_name
+        self.setup_model()
+        self.emb_dim = self.model.config.hidden_size
+
+    def setup_model(self):
+        self.model = AutoModel.from_pretrained(self.tokenizer_name)
+
+    def get_token_vectors(self, input_ids: torch.tensor, attention_mask: torch.tensor) -> torch.tensor:
         """
-        Run a forward pass on the model
+        Get the token vectors for the input ids
         """
-        raise NotImplementedError()
+        return self.model(input_ids=input_ids, attention_mask=attention_mask).last_hidden_state
+
+
+def build_encoder(model_cfg):
+    if model_cfg['source'] == 'hf':
+        return HFEncoder(model_cfg['pretrained_name'], model_cfg['pooling_type'])
+    raise ValueError(f"Unsupported source: {model_cfg['source']}")
