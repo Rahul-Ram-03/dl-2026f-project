@@ -4,7 +4,7 @@ Starter code for information retrieval project work in the 02456 Deep Learning c
 
 ## Setup
 
-Requires Python 3.10+.
+Requires Python 3.12+.
 
 ```bash
 pip install -r requirements.txt
