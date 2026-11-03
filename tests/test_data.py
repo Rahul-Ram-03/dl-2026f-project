@@ -1,4 +1,3 @@
-import torch
 from src.training.data import UniqueDocumentBatchSampler, build_examples, doc_key, DPRCollator, DPRPairDataset 
 
 def squad_like_rows(n_paragraphs=20, questions_per_paragraph=5):
@@ -36,24 +35,7 @@ def test_drop_last_gives_only_full_batches_and_epochs_differ():
     assert list(sampler) != first                             # new epoch, new batches
 
 
-
-class FakeTokenizer:
-    """Word-level stand-in with the same call signature as a Hugging Face tokenizer."""
-
-    def __call__(self, texts, padding=True, truncation=True, max_length=64, return_tensors="pt"):
-        # 1 plays the role of [CLS]; each word gets an id from its length (good enough for a test).
-        ids = [[1] + [2 + len(word) for word in text.split()] for text in texts]
-        if truncation:
-            ids = [x[:max_length] for x in ids]
-        width = max(len(x) for x in ids)                       # dynamic padding: longest in batch
-        input_ids = torch.zeros(len(ids), width, dtype=torch.long)
-        attention_mask = torch.zeros(len(ids), width, dtype=torch.long)
-        for i, x in enumerate(ids):
-            input_ids[i, :len(x)] = torch.tensor(x)
-            attention_mask[i, :len(x)] = 1
-        return {"input_ids": input_ids, "attention_mask": attention_mask,
-                "token_type_ids": torch.zeros_like(input_ids)}
-
+from tests.fakes import FakeTokenizer
 
 def test_collator_keeps_only_ids_and_mask_and_respects_lengths():
     rows = [{"question": "w " * 100, "text": ["d " * 400, "other doc"]},
