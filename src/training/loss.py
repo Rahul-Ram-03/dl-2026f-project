@@ -13,7 +13,7 @@ class DPRLoss(nn.Module):
     def __init__(self):
         super().__init__()
     
-    def forward(self, queries: torch.tensor, documents: torch.tensor,
+    def forward(self, queries: torch.Tensor, documents: torch.Tensor,
                     false_negative_mask: torch.Tensor = None) -> torch.Tensor:
         """
         @param queries: batch_size x emb_dim, NOT normalized (plain inner product, as in the brief)
