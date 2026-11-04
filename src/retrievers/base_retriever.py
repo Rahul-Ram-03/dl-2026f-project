@@ -2,6 +2,7 @@ import os
 import pickle
 from abc import ABC, abstractmethod
 from src.data_utils.dataset import DocumentDataset
+import numpy as np
 
 class Retriever(ABC):
     def __init__(self, documents: list[dict] = None, index_path: str = None) -> None:
@@ -36,12 +37,42 @@ class Retriever(ABC):
         pickle.dump(self.index, file)
         file.close()
 
-        
+    ### Must return a nparray
     @abstractmethod
     def CalculateScores(self, query: str):
         raise NotImplementedError("Must overwrite")
     
-    def Lookup(self, queries: list[str], k: int) -> list:
+    def Lookup(self, queries: list[str], k: int, batch_size: int = 64) -> list:
+        """
+        @param queries: The input text(s) to which relevant passages should be found.
+        @param k: The number of relevant passages to retrieve for each input query.
+        """
+        documents = self.index.GetDocuments()
+
+        results = []
+
+        # Compute batch-wise to save on memory
+        for start in range(0, len(queries), batch_size):
+            batch = queries[start:start + batch_size]
+            scores = np.asarray(self.CalculateScores(batch))
+
+            # Positions of the k best scores per row, in no particular order
+            top = np.argpartition(scores, -k, axis=1)[:, -k:]
+
+            # Sort only those k by score, best first
+            top_scores = np.take_along_axis(scores, top, axis=1)
+            order = np.argsort(-top_scores, axis=1)
+
+            # Reorder top-k positions by score, best first
+            top = np.take_along_axis(top, order, axis=1)
+
+            # Map positions to documents, one list per query
+            for row in top:
+                results.append([documents[i] for i in row])
+
+        return results
+
+    def oldLookup(self, queries: list[str], k: int) -> list:
         """
         @param queries: The input text(s) to which relevant passages should be found.
         @param k: The number of relevant passages to retrieve for each input query.
