@@ -1,9 +1,13 @@
 from src.retrievers.models.encoder import TransformerEncoder
+from src.retrievers.base_retriever import Retriever
+import torch
 
-class DPR:
-    def __init__(self, cfg):
+class DPR(Retriever):
+    def __init__(self, cfg, documents: list[dict] = None, index_path: str = None) -> None:
+        super(DPR, self).__init__(documents, index_path)
         self.cfg = cfg
         self.__load_models()
+        
     
     def __load_models(self):
         # n_heads, n_layers, emb_in, hidden_dim, feed_forward_dim
