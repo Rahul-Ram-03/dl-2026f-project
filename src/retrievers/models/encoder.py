@@ -25,6 +25,53 @@ def pool(x, attention_mask, pooling_type: str = "cls"):
     else:
         raise ValueError(f"Invalid pooling type: {pooling_type}")
 
+def attention(q: torch.tensor, k: torch.tensor, v: torch.tensor, attention_mask: torch.tensor, dropout: nn.Dropout = None) -> tuple[torch.tensor, torch.tensor]:
+    """
+    Scaled dot-product attention. Given queries, keys, and values, and an attention mask, returns the outputs and attention weights.
+    """
+    dk = q.shape[-1]
+    scores = q @ k.transpose(-2, -1) / sqrt(dk)
+    attention_mask = attention_mask.reshape(scores.shape[0], 1, 1, scores.shape[-1])
+    scores = scores.masked_fill(attention_mask == 0, float('-inf'))
+    attention_weights = F.softmax(scores, dim=-1)
+
+    used_weights = attention_weights
+    if dropout is not None:
+        used_weights = dropout(attention_weights)
+    
+    outputs = used_weights @ v
+    return outputs, attention_weights
+
+class MultiHeadAttention(nn.Module):
+    def __init__(self, n_heads: int, emb_dim: int, hidden_dim: int, dropout: float = 0.1):
+        super().__init__()
+
+        if n_heads * hidden_dim != emb_dim:
+            raise ValueError(f"n_heads * hidden_dim must be equal to emb_dim: {n_heads} * {hidden_dim} != {emb_dim}")
+        
+        self.n_heads = n_heads
+        self.hidden_dim = hidden_dim
+
+        self.query = nn.Linear(emb_dim, emb_dim)
+        self.key = nn.Linear(emb_dim, emb_dim)
+        self.value = nn.Linear(emb_dim, emb_dim)
+        self.output = nn.Linear(emb_dim, emb_dim)
+
+        self.dropout = nn.Dropout(dropout)
+        self.attention_weights = None
+    
+    def forward(self, x, attention_mask):
+        B, T, emb_dim = x.shape
+
+        q = self.query(x).view(B, T, self.n_heads, self.hidden_dim).transpose(1, 2)
+        k = self.key(x).view(B, T, self.n_heads, self.hidden_dim).transpose(1, 2)
+        v = self.value(x).view(B, T, self.n_heads, self.hidden_dim).transpose(1, 2)
+
+        outputs, weights = attention(q, k, v, attention_mask, dropout=self.dropout)
+        self.attention_weights = weights.detach()
+
+        outputs = outputs.transpose(1, 2).reshape(B, T, emb_dim)
+        return self.output(outputs)
 
 class BaseEncoder(nn.Module):
     def __init__(self, pooling_type: str = "cls"):
