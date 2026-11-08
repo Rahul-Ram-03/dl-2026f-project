@@ -67,19 +67,29 @@ class Trainer:
 
 
     # training
-    def train(self, train_loader) -> dict:
+    def train(self, train_loader, val_fn=None) -> dict:
+        """
+        @param train_loader: DataLoader yielding the dicts built by DPRCollator
+        @param val_fn: optional callable(query_encoder, document_encoder) -> dict of metrics.
+            With it, only the best epoch is saved and training stops early.
+        Returns the metrics of the best epoch.
+        """
         epochs = self.hp["epochs"]
         total_steps = epochs * len(train_loader)
         warmup_steps = int(self.hp.get("warmup_ratio", 0.1) * total_steps)
         scheduler = torch.optim.lr_scheduler.LambdaLR(
             self.optimizer, lambda step: self.lr_factor(step, warmup_steps, total_steps))
 
+        metric = self.hp.get("early_stopping_metric", "mrr")
+        patience = self.hp.get("patience", 2)
+        best_value, best_metrics, bad_epochs = float("-inf"), None, 0
+
         for epoch in range(epochs):
             sampler = getattr(train_loader, "batch_sampler", None)
             if hasattr(sampler, "set_epoch"):
                 sampler.set_epoch(epoch)              # new shuffle and new positives each epoch
 
-            self.query_encoder.train()                # dropout on during training
+            self.query_encoder.train()                # dropout on (validation switched it off)
             self.document_encoder.train()
             running, n, start = 0.0, 0, time.time()
 
@@ -95,10 +105,29 @@ class Trainer:
 
             mean_loss = running / max(n, 1)
             print(f"[{self.run_name}] epoch {epoch}: mean loss {mean_loss:.4f} ({time.time() - start:.0f}s)")
-            self.save_checkpoint()                    # part 2: save only the best epoch on validation
 
+            if val_fn is None:                        # no validation: keep the last epoch
+                self.save_checkpoint()
+                best_metrics = {"epoch": epoch, "train_loss": mean_loss}
+                continue
+
+            metrics = val_fn(self.query_encoder, self.document_encoder)
+            self.history["val"].append({"epoch": epoch, "train_loss": mean_loss, **metrics})
+            print(f"[{self.run_name}] epoch {epoch} val: " + ", ".join(f"{k} {v:.4f}" for k, v in metrics.items()))
+
+            if metrics[metric] > best_value:          # new best: save it, reset the counter
+                best_value, bad_epochs = metrics[metric], 0
+                best_metrics = {"epoch": epoch, **metrics}
+                self.save_checkpoint()
+            else:
+                bad_epochs += 1
+                if bad_epochs >= patience:
+                    print(f"[{self.run_name}] early stopping after epoch {epoch}, best epoch {best_metrics['epoch']}")
+                    break
+
+        self.history["best"] = best_metrics
         self.save_history()
-        return {"train_loss": mean_loss}
+        return best_metrics
 
     def step(self, batch, scheduler) -> float:
         d = self.device
