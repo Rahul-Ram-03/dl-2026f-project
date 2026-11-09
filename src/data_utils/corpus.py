@@ -56,7 +56,7 @@ class Corpus:
                                   'document_id': all_ids})
 
 
-    def __load_data(self, base_dir) -> dict[Dataset]:
+    def __load_data(self, base_dir) -> dict[str, Dataset]:
         assert self.dataset_name in ['squad', 'fiqa'], f'Dataset {self.dataset_name} not supported. Options are ["squad", "fiqa"]'
         
         if self.dataset_name == 'fiqa':
@@ -67,7 +67,7 @@ class Corpus:
 
         return {key: ds[key] for key in ds.keys()}
 
-    def __rename_columns(self) -> dict[Dataset]:
+    def __rename_columns(self) -> dict[str, Dataset]:
         column_mapping = {'fiqa':  'ground_truths',
                           'squad': 'context'
                          }
