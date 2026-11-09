@@ -38,7 +38,7 @@ class Retriever(ABC):
 
         
     @abstractmethod
-    def CalculateScores(self, query: str):
+    def CalculateScores(self, queries: list[str]):
         raise NotImplementedError("Must overwrite")
     
     def Lookup(self, queries: list[str], k: int) -> list:
