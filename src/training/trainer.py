@@ -10,7 +10,7 @@ from src.training.loss import DPRLoss
 
 def unique_parameters(*modules) -> list:
     """Parameters of all modules, each counted once.
-    With a shared encoder (E8) both modules are the same object, and AdamW
+    With a shared encoder both modules are the same object, and AdamW
     must not receive the same parameter twice."""
     seen, params = set(), []
     for module in modules:
@@ -21,8 +21,8 @@ def unique_parameters(*modules) -> list:
     return params
 
 def to_plain_dict(cfg) -> dict:
-    # The checkpoint stores the encoder config as a plain dict (handoff format),
-    # so Person D can rebuild the encoder with build_encoder(ckpt["cfg"]).
+    # The checkpoint stores the encoder config as a plain dict,
+    # so we can rebuild the encoder with build_encoder(ckpt["cfg"]).
     return OmegaConf.to_container(cfg, resolve=True) if OmegaConf.is_config(cfg) else dict(cfg)
 
 
@@ -39,7 +39,7 @@ class Trainer:
                  device, run_name: str, checkpoint_dir: str = "./checkpoints"):
         self.query_encoder = query_encoder
         self.document_encoder = document_encoder
-        self.shared = query_encoder is document_encoder           # E8: same object passed twice
+        self.shared = query_encoder is document_encoder           # same object passed twice
         self.model_cfg = model_cfg
         self.hp = hparams
         self.device = torch.device(device)
@@ -94,14 +94,13 @@ class Trainer:
             running, n, start = 0.0, 0, time.time()
 
             for batch in train_loader:
-                loss = self.step(batch, scheduler)
+                loss, lr = self.step(batch, scheduler)
                 running += loss
                 n += 1
-                self.history["train"].append({"step": self.global_step, "epoch": epoch, "loss": loss,
-                                              "lr": scheduler.get_last_lr()[0]})
+                self.history["train"].append({"step": self.global_step, "epoch": epoch, "loss": loss, "lr": lr})
                 if self.global_step % self.hp.get("log_every", 50) == 0:
                     print(f"[{self.run_name}] epoch {epoch} step {self.global_step} "
-                          f"loss {running / n:.4f} lr {scheduler.get_last_lr()[0]:.2e}")
+                          f"loss {running / n:.4f} lr {lr:.2e}")
 
             mean_loss = running / max(n, 1)
             print(f"[{self.run_name}] epoch {epoch}: mean loss {mean_loss:.4f} ({time.time() - start:.0f}s)")
@@ -129,24 +128,27 @@ class Trainer:
         self.save_history()
         return best_metrics
 
-    def step(self, batch, scheduler) -> float:
+    def step(self, batch, scheduler) -> tuple[float, float]:
+        """Runs one training step. Returns (loss, learning rate used for this step)."""
         d = self.device
-        # Pass ONLY input_ids and attention_mask (handoff rule 1), never encoder(**batch).
+
+        # Pass ONLY input_ids and attention_mask, never encoder(**batch).
         with torch.autocast(device_type=d.type, dtype=self.amp_dtype, enabled=self.amp_dtype is not None):
             q = self.query_encoder(batch["q_input_ids"].to(d), batch["q_attention_mask"].to(d))
             p = self.document_encoder(batch["d_input_ids"].to(d), batch["d_attention_mask"].to(d))
-        # No normalization (rule 5). The loss switches autocast off and works in fp32.
+        # No normalization. The loss switches autocast off and works in fp32.
         loss = self.criterion(q, p, batch["false_negative_mask"].to(d))
 
         self.optimizer.zero_grad(set_to_none=True)
         self.scaler.scale(loss).backward()
         self.scaler.unscale_(self.optimizer)          # clip the real gradients, not the scaled ones
         torch.nn.utils.clip_grad_norm_(self.params, self.hp.get("max_grad_norm", 1.0))
+        lr = self.optimizer.param_groups[0]["lr"]
         self.scaler.step(self.optimizer)
         self.scaler.update()
         scheduler.step()
         self.global_step += 1
-        return loss.item()
+        return loss.item(), lr
 
     @staticmethod
     def lr_factor(step: int, warmup_steps: int, total_steps: int) -> float:

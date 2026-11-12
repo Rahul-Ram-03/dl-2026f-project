@@ -44,3 +44,11 @@ def test_shared_encoder_counts_parameters_once(tmp_path):
     trainer = Trainer(encoder, encoder, {}, HP, "cpu", "shared", checkpoint_dir=str(tmp_path))
     assert trainer.shared
     assert len(trainer.params) == len(list(encoder.parameters()))
+
+def test_logged_lr_is_the_one_used(tmp_path):
+    # 8 queries, batch 8 -> 1 step per epoch, 2 steps in total, no warmup, linear decay.
+    hp = {**HP, "epochs": 2, "lr": 1e-3, "warmup_ratio": 0.0}
+    trainer = Trainer(FakeEncoder(), FakeEncoder(), {}, hp, "cpu", "lr", checkpoint_dir=str(tmp_path))
+    trainer.train(make_loader(8, 8))
+    lrs = [h["lr"] for h in trainer.history["train"]]
+    assert lrs == [1e-3, 5e-4]       # step 0: full lr; step 1: decay factor (2 - 1) / 2
