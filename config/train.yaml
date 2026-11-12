@@ -1,0 +1,20 @@
+# Training config for DPR. Separate from fiqa_experiment.yaml, which is for evaluation.
+defaults:
+  - _self_
+  - dataset: fiqa           # override on the command line: dataset=squad
+  - model: bert             # HF encoder for now (source: hf)
+
+device: cuda                # train.py falls back to cpu if no GPU is found
+base_path: "."
+top_k: 10                   # same k as main.py, used for validation metrics (MRR@k, Recall@k)
+
+hyperparams_path: "hyperparams.json"              # shared, on GitHub
+hyperparams_local_path: "hyperparams-local.json"  # personal, gitignored, overrides the shared one
+
+run_name: ${dataset.name}-${model.source}-${model.pooling_type}
+
+hydra:
+  run:
+    dir: outputs/train/${run_name}   # Hydra's own logs
+  job:
+    chdir: false                     # keep relative paths (./checkpoints, ./retrieval_data) from the repo root
