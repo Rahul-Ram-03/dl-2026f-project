@@ -4,7 +4,7 @@ import torch.nn.functional as F
 
 
 class DPRLoss(nn.Module):
-    """In-batch negative loss from the project brief.
+    """In-batch negative loss.
     For a batch of B (query, document) pairs, query i should score highest with
     document i. With scores[i, j] = <g(Q_i), f(D_j)>, the loss is the cross entropy
     of each row against label i: the other B - 1 documents are the negatives.
