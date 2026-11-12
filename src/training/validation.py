@@ -1,13 +1,13 @@
-"""Quick validation for early stopping: MRR and standard Recall@k on the validation split.
+"""Validation for early stopping, using the metrics defined in src/evaluation/metrics.py
 
-Stand-in until Person D's metrics are ready (C6). The passage pool here is only the unique
-passages of the validation split, so the numbers are higher than the final evaluation on
-all_documents. Use them to compare epochs and runs, not in the report.
+The passage pool here is only the unique passages of the validation split, so the numbers are higher than the final evaluation on
+all_documents. We use them to compare epochs and runs, not in the report.
 """
 import torch
 
 from src.training.data import _as_list, doc_key
-
+from src.data_utils.query import Query
+from src.evaluation.metrics import Evaluate
 
 def build_val_set(split, max_queries: int = None) -> dict:
     """Returns {"queries": [str], "documents": [str], "relevant": [list of document indices]}.
@@ -34,7 +34,7 @@ def build_val_set(split, max_queries: int = None) -> dict:
 
 @torch.no_grad()
 def encode_texts(encoder, tokenizer, texts, max_length, batch_size, device) -> torch.Tensor:
-    """Encodes texts in batches, in eval mode (rule 6). Returns N x emb_dim on CPU."""
+    """Encodes texts in batches, in eval mode. Returns N x emb_dim on CPU."""
     was_training = encoder.training
     encoder.eval()                                         # dropout off
     out = []
@@ -47,31 +47,29 @@ def encode_texts(encoder, tokenizer, texts, max_length, batch_size, device) -> t
     return torch.cat(out)
 
 
-def compute_metrics(scores: torch.Tensor, relevant: list[list[int]], ks=(1, 5, 10, 20)) -> dict:
-    """scores: n_queries x n_documents. relevant[i]: indices of the relevant documents of query i."""
-    max_k = min(max(ks), scores.size(1))
-    top = scores.topk(max_k, dim=1).indices                # retrieve once at the largest k, then slice
-
-    mrr, recall = 0.0, {k: 0.0 for k in ks}
+def topk_relevancies(scores: torch.Tensor, relevant: list[list[int]], k: int) -> list[list[bool]]:
+    """For each query, the top-k documents by score marked True if relevant, best first.
+    This is the input format of Evaluate()."""
+    k = min(k, scores.size(1))                        # cannot retrieve more documents than exist
+    top = scores.topk(k, dim=1).indices               # n_queries x k, sorted best first
+    result = []
     for i, rel in enumerate(relevant):
         rel_set = set(rel)
-        # Rank of the best relevant document over the full ranking (1 = first).
-        best = scores[i, rel].max()
-        mrr += 1.0 / (1 + (scores[i] > best).sum().item())
-        hits = [idx in rel_set for idx in top[i].tolist()]
-        for k in ks:
-            recall[k] += sum(hits[:k]) / len(rel_set)      # standard Recall@k: divide by n_relevant
-
-    n = len(relevant)
-    result = {"mrr": mrr / n}
-    result.update({f"recall@{k}": v / n for k, v in recall.items()})
+        result.append([idx in rel_set for idx in top[i].tolist()])
     return result
 
 
 def evaluate_retrieval(query_encoder, document_encoder, tokenizer, val_set, device,
-                       query_max_length=64, doc_max_length=256, batch_size=128, ks=(1, 5, 10, 20)) -> dict:
-    # Same tokenizer and lengths as training (rule 7).
+                       query_max_length=64, doc_max_length=256, batch_size=128, k=10) -> dict:
+    """Returns the metrics at k: {"recall": ..., "precision": ..., "mrr": ...}.
+    Keep k fixed across runs: MRR@k and Recall@k depend on it."""
+    # Same tokenizer and lengths as training.
     q = encode_texts(query_encoder, tokenizer, val_set["queries"], query_max_length, batch_size, device)
     d = encode_texts(document_encoder, tokenizer, val_set["documents"], doc_max_length, batch_size, device)
-    scores = q @ d.T                                       # inner product, as in training (no normalization)
-    return compute_metrics(scores, val_set["relevant"], ks)
+    scores = q @ d.T  # inner product, as in training (no normalization)
+
+    relevancies = topk_relevancies(scores, val_set["relevant"], k)
+    # Evaluate() only uses the number of relevant documents of each Query.
+    queries = [Query(text, id=str(i), relevant_document_ids=[str(r) for r in rel])
+               for i, (text, rel) in enumerate(zip(val_set["queries"], val_set["relevant"]))]
+    return Evaluate(relevancies, queries)
