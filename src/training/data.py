@@ -134,10 +134,10 @@ class UniqueDocumentBatchSampler(Sampler):
 
 class DPRCollator:
     """Turns a list of (query, document) items into tensors:
-    - the tokenizer is passed in, built from encoder.tokenizer_name (rule 2), never hardcoded,
-    - add_special_tokens stays on, its default (rule 3), needed for [CLS] pooling,
-    - 64 tokens for queries and 256 for documents (rule 4), the same as indexing (rule 7),
-    - only input_ids and attention_mask are kept (rule 1), token_type_ids is dropped.
+    - the tokenizer is passed in, built from encoder.tokenizer_name, never hardcoded,
+    - add_special_tokens stays on, its default, needed for [CLS] pooling,
+    - 64 tokens for queries and 256 for documents, the same as indexing,
+    - only input_ids and attention_mask are kept, token_type_ids is dropped.
     """
 
     def __init__(self, tokenizer, query_max_length: int = 64, doc_max_length: int = 256):
