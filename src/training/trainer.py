@@ -160,7 +160,7 @@ class Trainer:
 
     # saving
     def save_checkpoint(self):
-        """Exactly the format agreed in ENCODER_HANDOFF."""
+        """Exactly the format agreed"""
         os.makedirs(self.run_dir, exist_ok=True)
         path = os.path.join(self.run_dir, "encoders.pt")
         torch.save({

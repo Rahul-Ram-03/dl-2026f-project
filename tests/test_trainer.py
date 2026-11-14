@@ -29,7 +29,7 @@ def test_overfit_32_pairs(tmp_path):
     assert losses[-1] < 0.1                    # and reaches almost 0
 
 
-def test_checkpoint_format_matches_handoff(tmp_path):
+def test_checkpoint_format(tmp_path):
     trainer = Trainer(FakeEncoder(), FakeEncoder(), {"source": "fake", "emb_dim": 32},
                       {**HP, "epochs": 1}, "cpu", "fmt", checkpoint_dir=str(tmp_path))
     trainer.train(make_loader(8, 8))
