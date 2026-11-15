@@ -23,14 +23,14 @@ def build_examples(split, max_queries: int = None) -> list[dict]:
         unique = {}
         for text in _as_list(row["text"]):
             if text and text.strip():
-                unique.setdefault(doc_key(text), text)      # keep the first copy of each passage
+                unique.setdefault(doc_key(text), text)       # keep the first copy of each passage
         if not unique:
             continue                                         # a query without a passage cannot be trained on
         examples.append({"query": row["question"],
                          "positives": list(unique.values()),
                          "keys": set(unique)})
         if max_queries is not None and len(examples) >= max_queries:
-            break                                            # used for the 32-pair overfit test (C7)
+            break                                            # used for the 32-pair overfit test
     return examples
 
 class DPRPairDataset(Dataset):
@@ -51,8 +51,8 @@ class DPRPairDataset(Dataset):
 
 
 class UniqueDocumentBatchSampler(Sampler):
-    """Each epoch: shuffle the queries, sample ONE positive per query (C3), and build batches
-    in which no passage appears twice (C4). Colliding items are deferred to a later batch,
+    """Each epoch: shuffle the queries, sample ONE positive per query, and build batches
+    in which no passage appears twice. Colliding items are deferred to a later batch,
     not dropped. Call set_epoch(epoch) before each epoch to get a new shuffle and new positives.
     """
 
@@ -133,11 +133,11 @@ class UniqueDocumentBatchSampler(Sampler):
 
 
 class DPRCollator:
-    """Turns a list of (query, document) items into tensors, following ENCODER_HANDOFF:
-    - the tokenizer is passed in, built from encoder.tokenizer_name (rule 2), never hardcoded,
-    - add_special_tokens stays on, its default (rule 3), needed for [CLS] pooling,
-    - 64 tokens for queries and 256 for documents (rule 4), the same as indexing (rule 7),
-    - only input_ids and attention_mask are kept (rule 1), token_type_ids is dropped.
+    """Turns a list of (query, document) items into tensors:
+    - the tokenizer is passed in, built from encoder.tokenizer_name, never hardcoded,
+    - add_special_tokens stays on, its default, needed for [CLS] pooling,
+    - 64 tokens for queries and 256 for documents, the same as indexing,
+    - only input_ids and attention_mask are kept, token_type_ids is dropped.
     """
 
     def __init__(self, tokenizer, query_max_length: int = 64, doc_max_length: int = 256):

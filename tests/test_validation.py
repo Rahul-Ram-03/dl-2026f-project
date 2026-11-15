@@ -3,19 +3,39 @@ from torch.utils.data import DataLoader
 
 from src.training.data import DPRCollator, DPRPairDataset, UniqueDocumentBatchSampler, build_examples
 from src.training.trainer import Trainer
-from src.training.validation import build_val_set, compute_metrics
 from tests.fakes import FakeEncoder, FakeTokenizer
 
+from src.data_utils.query import Query
+from src.evaluation.metrics import Evaluate
+from src.training.validation import build_val_set, topk_relevancies
 
-def test_metrics_by_hand():
-    scores = torch.tensor([[0.9, 0.1, 0.5],     # q0, relevant {0}: ranking 0, 2, 1 -> rank 1
-                           [0.2, 0.3, 0.8],     # q1, relevant {1}: ranking 2, 1, 0 -> rank 2
-                           [0.7, 0.6, 0.1]])    # q2, relevant {1, 2}: ranking 0, 1, 2 -> best rank 2
-    m = compute_metrics(scores, [[0], [1], [1, 2]], ks=(1, 2, 3))
-    assert abs(m["mrr"] - (1 + 1 / 2 + 1 / 2) / 3) < 1e-6          # 0.667
-    assert abs(m["recall@1"] - (1 + 0 + 0) / 3) < 1e-6            # 0.333
-    assert abs(m["recall@2"] - (1 + 1 + 0.5) / 3) < 1e-6          # 0.833: q2 finds 1 of its 2
-    assert abs(m["recall@3"] - 1.0) < 1e-6
+SCORES = torch.tensor([[0.9, 0.1, 0.5],     # q0, relevant {0}
+                       [0.2, 0.3, 0.8],     # q1, relevant {1}
+                       [0.7, 0.6, 0.1]])    # q2, relevant {1, 2}
+RELEVANT = [[0], [1], [1, 2]]
+
+
+def make_queries(relevant):
+    return [Query(f"q{i}", id=str(i), relevant_document_ids=[str(r) for r in rel])
+            for i, rel in enumerate(relevant)]
+
+def test_topk_relevancies_by_hand():
+    assert topk_relevancies(SCORES, RELEVANT, k=2) == [[True, False],
+                                                       [False, True],
+                                                       [False, True]]
+
+def test_team_metrics_by_hand():
+    m = Evaluate(topk_relevancies(SCORES, RELEVANT, k=2), make_queries(RELEVANT))
+    assert abs(m["mrr"] - (1 + 1 / 2 + 1 / 2) / 3) < 1e-6           # 0.667
+    assert abs(m["recall"] - (1 + 1 + 1 / 2) / 3) < 1e-6            # 0.833
+    assert abs(m["precision"] - (1 / 2 + 1 / 2 + 1 / 2) / 3) < 1e-6  # 0.5
+
+def test_team_recall_is_not_standard_recall():
+    # One query with 2 relevant documents and k = 1: the top document is relevant.
+    scores = torch.tensor([[0.1, 0.9, 0.8]])
+    m = Evaluate(topk_relevancies(scores, [[1, 2]], k=1), make_queries([[1, 2]]))
+    assert m["recall"] == 1.0          # team recall: 1 / min(k=1, 2 relevant)
+    # Standard Recall@1 would be 1 / 2 = 0.5: only half of the relevant documents were found.
 
 
 def test_build_val_set_merges_identical_passages():

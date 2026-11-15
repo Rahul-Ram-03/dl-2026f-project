@@ -25,7 +25,7 @@ class FakeTokenizer:
         for i, x in enumerate(ids):
             input_ids[i, :len(x)] = torch.tensor(x)
             attention_mask[i, :len(x)] = 1
-        # Like BERT tokenizers, also return token_type_ids: our code must ignore them (rule 1).
+        # Like BERT tokenizers, also return token_type_ids: our code must ignore them.
         return {"input_ids": input_ids, "attention_mask": attention_mask,
                 "token_type_ids": torch.zeros_like(input_ids)}
 
