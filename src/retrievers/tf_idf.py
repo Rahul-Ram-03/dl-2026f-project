@@ -67,7 +67,8 @@ class TFIDF(Retriever):
         idf: dict[str, float] = {}
         N = len(self.index.documents)
         for term in self.corpus_vocabulary:
-            idf[term] = np.log(N/self.GetDocumentFrequencies(term)[term])
+            if self.GetDocumentFrequencies(term)[term] != 0:
+                idf[term] = np.log(N/self.GetDocumentFrequencies(term)[term])
 
         return idf
     
