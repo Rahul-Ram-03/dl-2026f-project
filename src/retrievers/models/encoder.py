@@ -4,6 +4,22 @@ import torch.nn.functional as F
 from math import sqrt
 from transformers import AutoModel
 
+BERT_RENAMES = [
+    ('embeddings.LayerNorm.', 'embeddings.norm.'),
+    ('encoder.layer.', 'layers.'),
+    ('attention.self.', 'attention.'),
+    ('attention.output.dense.', 'attention.output.'),
+    ('attention.output.LayerNorm.', 'attention_norm.'),
+    ('intermediate.dense.', 'ff_in.'),
+    ('output.dense.', 'ff_out.'),
+    ('output.LayerNorm.', 'ff_norm.'),
+]
+
+def rename_bert_key(name):
+    for old, new in BERT_RENAMES:
+        name = name.replace(old, new)
+    return name
+
 def pool(x, attention_mask, pooling_type: str = "cls"):
     """
     Given a batch_size x sequence_length x emb_dim tensor, pool the input along the sequence_length dimension 
@@ -183,6 +199,27 @@ class HFEncoder(BaseEncoder):
         return self.model(input_ids=input_ids, attention_mask=attention_mask).last_hidden_state
 
 
+def build_bert_encoder(model_name, pooling_type):
+    hf = AutoModel.from_pretrained(model_name)
+    c = hf.config
+    encoder = TransformerEncoder(
+        n_layers=c.num_hidden_layers, n_heads=c.num_attention_heads,
+        emb_dim=c.hidden_size, hidden_dim=c.hidden_size // c.num_attention_heads,
+        feed_forward_dim=c.intermediate_size, pooling_type=pooling_type,
+        vocab_size=c.vocab_size, max_len=c.max_position_embeddings,
+        dropout=c.hidden_dropout_prob)
+
+    weights = {}
+    for name, tensor in hf.state_dict().items():
+        if name.startswith('pooler.') or name.endswith('_ids'):
+            continue
+        weights[rename_bert_key(name)] = tensor
+
+    encoder.load_state_dict(weights, strict=True)
+    encoder.tokenizer_name = model_name
+    return encoder
+
+
 def build_encoder(model_cfg):
     if model_cfg['source'] == 'hf':
         return HFEncoder(model_cfg['pretrained_name'], model_cfg['pooling_type'])
@@ -193,5 +230,8 @@ def build_encoder(model_cfg):
             hidden_dim=model_cfg['hidden_dim'], feed_forward_dim=model_cfg['feed_forward_dim'],
             pooling_type=model_cfg['pooling_type'], vocab_size=model_cfg['vocab_size'],
             max_len=model_cfg['max_len'], dropout=model_cfg['dropout'])
+    
+    if model_cfg['source'] == 'bert':
+        return build_bert_encoder(model_cfg['pretrained_name'], model_cfg['pooling_type'])
             
     raise ValueError(f"Unsupported source: {model_cfg['source']}")
