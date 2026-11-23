@@ -41,19 +41,16 @@ class Corpus:
 
     @property
     def all_documents(self):
-        train_text, train_ids = list(self.train['text']), list(self.train['document_id'])
-        val_text, val_ids =     list(self.val['text']), list(self.val['document_id'])
-        
-        all_text = train_text + val_text
-        all_ids = train_ids   + val_ids
+        text_of_id = {}
+        for split in (self.train, self.val, self.test):
+            if split is None:
+                continue
+            for texts, ids in zip(split['text'], split['document_id']):
+                for text, doc_id in zip(texts, ids):
+                    text_of_id.setdefault(doc_id, text)
 
-        if self.test is not None:
-            test_text, test_ids = list(self.test['text']), list(self.test['document_id'])
-            all_text += test_text
-            all_ids  += test_ids
-
-        return Dataset.from_dict({'text': all_text,
-                                  'document_id': all_ids})
+        return Dataset.from_dict({'text': [[t] for t in text_of_id.values()],
+                                  'document_id': [[i] for i in text_of_id]})
 
 
     def __load_data(self, base_dir) -> dict[str, Dataset]:
@@ -78,25 +75,25 @@ class Corpus:
 
     def __assign_ids(self):
         q_id_counter = 0
-        doc_id_counter = 0
+        id_of_text = {}               # identical passage text -> one document id, across all splits
         relevant_document_ids = {}
 
         for key in self.ds:
-            query_ids = []
-            document_ids = []
-            for i in range(len(self.ds[key])):
+            query_ids, document_ids, texts = [], [], []
+            for documents in self.ds[key]['text']:
+                if isinstance(documents, str):        # SQuAD: one context string per question
+                    documents = [documents]
+
+                doc_ids = [id_of_text.setdefault(" ".join(doc.split()), f'doc{len(id_of_text)}')
+                           for doc in documents]
+
                 query_ids.append(f'q{q_id_counter}')
-                documents = self.ds[key]['text'][i]
-                relevant_ids = []
-                for doc in documents:
-                    relevant_ids.append(f'doc{doc_id_counter}')
-                    doc_id_counter += 1
-                
-                document_ids.append(relevant_ids)
-                
-                relevant_document_ids[f'q{q_id_counter}'] = relevant_ids
+                document_ids.append(doc_ids)
+                texts.append(documents)
+                relevant_document_ids[f'q{q_id_counter}'] = list(dict.fromkeys(doc_ids))
                 q_id_counter += 1
-                
+
+            self.ds[key] = self.ds[key].remove_columns('text').add_column('text', texts)
             self.ds[key] = self.ds[key].add_column('query_id', query_ids)
             self.ds[key] = self.ds[key].add_column('document_id', document_ids)
 
