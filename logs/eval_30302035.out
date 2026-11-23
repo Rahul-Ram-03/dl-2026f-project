@@ -1,0 +1,63 @@
+
+------------------------------------------------------------
+Sender: LSF System <lsfadmin@hpc.dtu.dk>
+Subject: Job 30302035: <dpr_eval> in cluster <dcc> Exited
+
+Job <dpr_eval> was submitted from host <hpclogin1> by user <s263108> in cluster <dcc> at Mon Nov 23 15:22:00 2026
+Job was executed on host(s) <4*n-62-20-13>, in queue <gpuv100>, as user <s263108> in cluster <dcc> at Mon Nov 23 15:25:10 2026
+</zhome/e0/1/233328> was used as the home directory.
+</zhome/e0/1/233328/DPR/dl-2026f-project> was used as the working directory.
+Started at Mon Nov 23 15:25:10 2026
+Terminated at Mon Nov 23 15:26:01 2026
+Results reported at Mon Nov 23 15:26:01 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+#BSUB -J dpr_eval
+#BSUB -q gpuv100
+#BSUB -R "select[gpu32gb]"
+#BSUB -gpu "num=1:mode=exclusive_process"
+#BSUB -n 4
+#BSUB -R "span[hosts=1]"
+#BSUB -R "rusage[mem=2GB]"
+#BSUB -W 1:00
+#BSUB -o logs/eval_%J.out
+#BSUB -e logs/eval_%J.err
+
+set -e
+module load python3/3.12.16
+source ~/DPR/dl-2026f-project/venv_1/bin/activate
+cd ~/DPR/dl-2026f-project
+export HF_HUB_OFFLINE=1
+export PYTHONUNBUFFERED=1
+
+RUN=${RUN:-fiqa-bert-lr2e-5}
+python main.py retriever=dpr retriever.checkpoint_path=checkpoints/$RUN-seed42/encoders.pt
+------------------------------------------------------------
+
+Exited with exit code 1.
+
+Resource usage summary:
+
+    CPU time :                                   5.00 sec.
+    Max Memory :                                 308 MB
+    Average Memory :                             244.33 MB
+    Total Requested Memory :                     8192.00 MB
+    Delta Memory :                               7884.00 MB
+    Max Swap :                                   -
+    Max Processes :                              4
+    Max Threads :                                7
+    Run time :                                   51 sec.
+    Turnaround time :                            241 sec.
+
+The output (if any) is above this job summary.
+
+
+
+PS:
+
+Read file <logs/eval_30302035.err> for stderr output of this job.
+
