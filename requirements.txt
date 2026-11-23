@@ -2,6 +2,7 @@ hydra-core
 transformers
 datasets
 scipy
+faiss-cpu
 contourpy==1.4.0
 cycler==0.12.1
 filelock==4.2.4
