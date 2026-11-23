@@ -1,6 +1,6 @@
 import torch
 from src.retrievers.models.encoder import pool, HFEncoder, build_encoder, attention, MultiHeadAttention, TransformerBlock, Embeddings
-from transformers import AutoTokenizer
+from transformers import AutoTokenizer, AutoModel
 import pytest
 
 x = torch.tensor([[[2., 4.], [4., 8.], [9., 9.]]])   # shape (1, 3, 2)
@@ -163,4 +163,19 @@ def test_encoder_state_dict_round_trip():
 
 def test_encoder_parameter_count():
     assert sum(p.numel() for p in build_encoder(tiny_cfg).parameters()) == 2160
+
+def test_bert_matches_hf():
+    name = 'bert-base-uncased'
+    tok = AutoTokenizer.from_pretrained(name)
+    batch = tok(['a short text', 'a slightly longer text than that'],
+                padding=True, return_tensors='pt')
+    ours = build_encoder({'source': 'bert', 'pretrained_name': name, 'pooling_type': 'cls'}).eval()
+    hf = AutoModel.from_pretrained(name).eval()
+
+    with torch.no_grad():
+        expected = hf(**batch).last_hidden_state
+        got = ours.get_token_vectors(batch['input_ids'], batch['attention_mask'])
+
+    real = batch['attention_mask'].bool()
+    assert torch.allclose(got[real], expected[real], atol=1e-4)
 

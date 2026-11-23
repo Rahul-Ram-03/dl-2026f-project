@@ -1,3 +1,3 @@
-source: "hf"
-pretrained_name: "bert-base-uncased"
-pooling_type: "cls" # mean | cls | max
+source: bert
+pretrained_name: bert-base-uncased
+pooling_type: cls
