@@ -179,3 +179,13 @@ def test_bert_matches_hf():
     real = batch['attention_mask'].bool()
     assert torch.allclose(got[real], expected[real], atol=1e-4)
 
+def test_modernbert_encoder_shape():
+    encoder = build_encoder({'source': 'hf', 'pretrained_name': 'answerdotai/ModernBERT-base',
+                             'pooling_type': 'cls'}).eval()
+    tokenizer = AutoTokenizer.from_pretrained(encoder.tokenizer_name)
+    batch = tokenizer(['a short text', 'a slightly longer text than that'],
+                      padding=True, return_tensors='pt')
+    with torch.no_grad():
+        output = encoder(batch['input_ids'], batch['attention_mask'])
+    assert output.shape == (2, 768)
+    assert encoder.tokenizer_name == 'answerdotai/ModernBERT-base'
