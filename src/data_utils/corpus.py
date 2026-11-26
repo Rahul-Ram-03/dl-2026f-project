@@ -3,6 +3,17 @@ import shutil
 import json
 from datasets import Dataset, DatasetDict, load_from_disk
 from src.data_utils.download_retrieval_datasets import get_fiqa_dataset, get_squad_dataset
+import random
+
+def split_by_article(train, val_fraction=0.1, seed=42):
+    """Split SQuAD training dataset into training and validation sets by Wikipedia article, so that no article appears in both sets."""
+    titles = sorted(set(train['title']))
+    random.Random(seed).shuffle(titles)
+    val_titles = set(titles[:int(len(titles) * val_fraction)])
+
+    val_rows = [i for i, t in enumerate(train['title']) if t in val_titles]
+    train_rows = [i for i, t in enumerate(train['title']) if t not in val_titles]
+    return train.select(train_rows), train.select(val_rows)
 
 class Corpus:
     def __init__(self, dataset_name: str, base_dir: str):
@@ -61,6 +72,8 @@ class Corpus:
 
         elif self.dataset_name == 'squad':
             ds = get_squad_dataset(base_dir)
+            train, val = split_by_article(ds['train'])
+            return {'train': train, 'validation': val, 'test': ds['validation']}
 
         return {key: ds[key] for key in ds.keys()}
 
