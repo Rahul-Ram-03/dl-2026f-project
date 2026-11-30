@@ -54,7 +54,7 @@ class TFIDF(Retriever):
         """
         count = 0
         for doc in self.index.documents:
-            if term in doc.GetText().split():
+            if term in self.PreprocessText(doc.GetText()):
                 count += 1
 
         return {term: count}
@@ -77,7 +77,7 @@ class TFIDF(Retriever):
         """
         Returns a dict on the form {term: num_occurences} for an input Document.
         """
-        return dict(Counter(document.text.split()))
+        return dict(Counter(self.PreprocessText(document.text)))
 
     def GetDocumentsTFIDFVectors(self):
         """
@@ -115,7 +115,7 @@ class TFIDF(Retriever):
 
         # TODO: parallelise this with openCL as well
         for i, query in enumerate(queries):
-            term_query_freq = dict(Counter(query.split()))
+            term_query_freq = dict(Counter(self.PreprocessText(query)))
             for term in term_query_freq.keys():
                 query_vector[i, self.term_to_index[term]] = term_query_freq[term]
 
