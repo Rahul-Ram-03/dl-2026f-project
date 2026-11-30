@@ -17,9 +17,7 @@ def make_queries(corpus, split):
     queries = []
     for i in range(split.num_rows):
         query_id = query_ids[i]
-        query = Query(questions[i],
-                      id=query_id,
-                      relevant_document_ids=corpus.relevant_ids[query_id])
+        query = Query(questions[i], id=query_id, relevant_document_ids=corpus.relevant_ids[query_id])
         queries.append(query)
     return queries
 
