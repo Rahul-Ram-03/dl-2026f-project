@@ -12,6 +12,11 @@ class TFIDF(Retriever):
     def __init__(self, documents: list[dict] = None, index_path: str = None) -> None: # type: ignore
         super(TFIDF, self).__init__(documents, index_path)
         self.corpus_vocabulary = self.GetCorpusVocabulary()
+        self.doc_freq = Counter()
+        
+        for doc in self.index.GetDocuments():
+            self.doc_freq.update(set(self.PreprocessText(doc.GetText())))
+
         self.idf = self.GetInverseDocumentFrequencies()
         
         # Create a mapping from terms to indices
@@ -52,12 +57,7 @@ class TFIDF(Retriever):
         """
         Returns a dict with terms and counts of how many documents the term occurs in (counted once per document).
         """
-        count = 0
-        for doc in self.index.documents:
-            if term in self.PreprocessText(doc.GetText()):
-                count += 1
-
-        return {term: count}
+        return {term: self.doc_freq[term]}
        
     
     def GetInverseDocumentFrequencies(self) -> dict[str, float]:
@@ -92,6 +92,10 @@ class TFIDF(Retriever):
         for i in range(n_documents):
             # step 1: get the frequencies of all terms in a document
             doc_tf = self.GetDocumentTermCounts(self.index.documents[i])
+
+            if not doc_tf:
+                continue
+
             max_freq = max(doc_tf.values()) # max frequency across all terms in a doc
             
             # step 2: get index of each term from self.term_to_index and populate tfidf_matrix with term index
@@ -117,6 +121,8 @@ class TFIDF(Retriever):
         for i, query in enumerate(queries):
             term_query_freq = dict(Counter(self.PreprocessText(query)))
             for term in term_query_freq.keys():
+                if term not in self.term_to_index:
+                    continue
                 query_vector[i, self.term_to_index[term]] = term_query_freq[term]
 
         return query_vector.tocsr()
