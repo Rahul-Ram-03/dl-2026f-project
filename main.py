@@ -10,6 +10,8 @@ from src.data_utils.query import Query
 from src.retrievers.utils import retrieveQueryAndGetRelevancies
 from src.evaluation.metrics import Evaluate
 
+import time
+
 def make_queries(corpus, split):
     questions = list(split['question'])
     query_ids = list(split['query_id'])
@@ -35,7 +37,8 @@ def main(cfg):
     ### Retriever classes
     RETRIEVERS = {"tf_idf": TFIDF, "bm25": BM25}
 
-    ### Selected retriever method
+    ### Selected retriever method (timed, for DPR this is encoding all passages + building the index)
+    start = time.perf_counter()
     if retriever_method == "dpr":
         rc = cfg.retriever
         if torch.cuda.is_available():
@@ -46,10 +49,13 @@ def main(cfg):
         query_encoder, document_encoder = load_encoders(rc.checkpoint_path)
         tokenizer = AutoTokenizer.from_pretrained(query_encoder.tokenizer_name)
         retriever = DPR(query_encoder, document_encoder, tokenizer, corpus.all_documents, device=device,
-            query_max_length=rc.query_max_length, doc_max_length=rc.doc_max_length, 
+            query_max_length=rc.query_max_length, doc_max_length=rc.doc_max_length,
             batch_size = rc.batch_size, index_type = rc.index_type)
+    elif retriever_method == "bm25":
+        retriever = BM25(documents=corpus.all_documents, k1=cfg.retriever.k1, b=cfg.retriever.b)
     else:
         retriever = RETRIEVERS[retriever_method](documents=corpus.all_documents)
+    print(f'Index built in {time.perf_counter() - start:.1f}s ({len(corpus.all_documents)} passages)')
 
     ### Retrieve top-k relevant queries
     splits = {"val": corpus.val, "test": corpus.test}
@@ -60,8 +66,11 @@ def main(cfg):
         if split is None:
             continue
         queries = make_queries(corpus, split)
+        start = time.perf_counter()
         relevancies = retrieveQueryAndGetRelevancies(retriever, queries, k=top_k)
+        seconds = time.perf_counter() - start
         print(f'{name.capitalize()} results: {Evaluate(relevancies, queries)}')
+        print(f'{name.capitalize()} search: {seconds:.2f}s for {len(queries)} queries ({1000 * seconds / len(queries):.2f} ms/query)')
 
 if __name__ == '__main__':
     main()
