@@ -1,5 +1,6 @@
 import hydra
 import torch
+import time
 from transformers import AutoTokenizer
 
 from src.data_utils.corpus import Corpus
@@ -64,13 +65,17 @@ def main(cfg):
 
     for name, split in splits.items():
         if split is None:
-            continue
+            continue 
         queries = make_queries(corpus, split)
         start = time.perf_counter()
-        relevancies = retrieveQueryAndGetRelevancies(retriever, queries, k=top_k)
-        seconds = time.perf_counter() - start
-        print(f'{name.capitalize()} results: {Evaluate(relevancies, queries)}')
-        print(f'{name.capitalize()} search: {seconds:.2f}s for {len(queries)} queries ({1000 * seconds / len(queries):.2f} ms/query)')
+        relevancies = retrieveQueryAndGetRelevancies(retriever, queries, k=20)
+        print(f'{name} search time: {time.perf_counter() - start:.1f} s')
 
+        for k in [1, 5, 10, 20]:
+            relevancies_at_k = []
+            for r in relevancies:
+                relevancies_at_k.append(r[:k])
+            print(f'{name} k={k}: {Evaluate(relevancies_at_k, queries)}')
+            
 if __name__ == '__main__':
     main()

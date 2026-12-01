@@ -34,7 +34,7 @@ def test_team_recall_is_not_standard_recall():
     # One query with 2 relevant documents and k = 1: the top document is relevant.
     scores = torch.tensor([[0.1, 0.9, 0.8]])
     m = Evaluate(topk_relevancies(scores, [[1, 2]], k=1), make_queries([[1, 2]]))
-    assert m["recall"] == 1.0          # team recall: 1 / min(k=1, 2 relevant)
+    assert m["recall"] == 0.5         # team recall: 1 / min(k=1, 2 relevant)
     # Standard Recall@1 would be 1 / 2 = 0.5: only half of the relevant documents were found.
 
 
