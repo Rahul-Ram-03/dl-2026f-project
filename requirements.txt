@@ -2,6 +2,7 @@ hydra-core
 transformers
 datasets
 scipy
+faiss-cpu
 contourpy==1.4.0
 cycler==0.12.1
 filelock==4.2.4
@@ -27,3 +28,4 @@ torch==2.14.1
 torchvision==0.29.1
 typing_extensions==4.16.0
 tzdata==2026.5
+pytest

@@ -3,6 +3,17 @@ import shutil
 import json
 from datasets import Dataset, DatasetDict, load_from_disk
 from src.data_utils.download_retrieval_datasets import get_fiqa_dataset, get_squad_dataset
+import random
+
+def split_by_article(train, val_fraction=0.1, seed=42):
+    """Split SQuAD training dataset into training and validation sets by Wikipedia article, so that no article appears in both sets."""
+    titles = sorted(set(train['title']))
+    random.Random(seed).shuffle(titles)
+    val_titles = set(titles[:int(len(titles) * val_fraction)])
+
+    val_rows = [i for i, t in enumerate(train['title']) if t in val_titles]
+    train_rows = [i for i, t in enumerate(train['title']) if t not in val_titles]
+    return train.select(train_rows), train.select(val_rows)
 
 class Corpus:
     def __init__(self, dataset_name: str, base_dir: str):
@@ -41,22 +52,19 @@ class Corpus:
 
     @property
     def all_documents(self):
-        train_text, train_ids = list(self.train['text']), list(self.train['document_id'])
-        val_text, val_ids =     list(self.val['text']), list(self.val['document_id'])
-        
-        all_text = train_text + val_text
-        all_ids = train_ids   + val_ids
+        text_of_id = {}
+        for split in (self.train, self.val, self.test):
+            if split is None:
+                continue
+            for texts, ids in zip(split['text'], split['document_id']):
+                for text, doc_id in zip(texts, ids):
+                    text_of_id.setdefault(doc_id, text)
 
-        if self.test is not None:
-            test_text, test_ids = list(self.test['text']), list(self.test['document_id'])
-            all_text += test_text
-            all_ids  += test_ids
-
-        return Dataset.from_dict({'text': all_text,
-                                  'document_id': all_ids})
+        return Dataset.from_dict({'text': [[t] for t in text_of_id.values()],
+                                  'document_id': [[i] for i in text_of_id]})
 
 
-    def __load_data(self, base_dir) -> dict[Dataset]:
+    def __load_data(self, base_dir) -> dict[str, Dataset]:
         assert self.dataset_name in ['squad', 'fiqa'], f'Dataset {self.dataset_name} not supported. Options are ["squad", "fiqa"]'
         
         if self.dataset_name == 'fiqa':
@@ -64,10 +72,12 @@ class Corpus:
 
         elif self.dataset_name == 'squad':
             ds = get_squad_dataset(base_dir)
+            train, val = split_by_article(ds['train'])
+            return {'train': train, 'validation': val, 'test': ds['validation']}
 
         return {key: ds[key] for key in ds.keys()}
 
-    def __rename_columns(self) -> dict[Dataset]:
+    def __rename_columns(self) -> dict[str, Dataset]:
         column_mapping = {'fiqa':  'ground_truths',
                           'squad': 'context'
                          }
@@ -78,25 +88,25 @@ class Corpus:
 
     def __assign_ids(self):
         q_id_counter = 0
-        doc_id_counter = 0
+        id_of_text = {}               # identical passage text -> one document id, across all splits
         relevant_document_ids = {}
 
         for key in self.ds:
-            query_ids = []
-            document_ids = []
-            for i in range(len(self.ds[key])):
+            query_ids, document_ids, texts = [], [], []
+            for documents in self.ds[key]['text']:
+                if isinstance(documents, str):        # SQuAD: one context string per question
+                    documents = [documents]
+
+                doc_ids = [id_of_text.setdefault(" ".join(doc.split()), f'doc{len(id_of_text)}')
+                           for doc in documents]
+
                 query_ids.append(f'q{q_id_counter}')
-                documents = self.ds[key]['text'][i]
-                relevant_ids = []
-                for doc in documents:
-                    relevant_ids.append(f'doc{doc_id_counter}')
-                    doc_id_counter += 1
-                
-                document_ids.append(relevant_ids)
-                
-                relevant_document_ids[f'q{q_id_counter}'] = relevant_ids
+                document_ids.append(doc_ids)
+                texts.append(documents)
+                relevant_document_ids[f'q{q_id_counter}'] = list(dict.fromkeys(doc_ids))
                 q_id_counter += 1
-                
+
+            self.ds[key] = self.ds[key].remove_columns('text').add_column('text', texts)
             self.ds[key] = self.ds[key].add_column('query_id', query_ids)
             self.ds[key] = self.ds[key].add_column('document_id', document_ids)
 

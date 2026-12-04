@@ -4,10 +4,9 @@ from src.data_utils.query import Query
 
 def calculateRecall(relevancies: list[bool], query: Query):
     """
-    Calculates Recall@k, but selects the minimum of the length of relevancies and the number of relevant documents. This enables the classifer to not be punished when there are more relevant documents than the top_k retrieves. 
+    Calculates Recall@k.
     """
-    return sum(relevancies) / min(len(relevancies), query.getNumberOfRelevantDocuments())
-
+    return sum(relevancies) / query.getNumberOfRelevantDocuments()
 
 def calculatePrecision(relevancies: list[bool]):
     """

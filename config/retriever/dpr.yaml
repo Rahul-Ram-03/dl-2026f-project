@@ -1,1 +1,6 @@
 method: "dpr"
+checkpoint_path: "checkpoints/fiqa-bert-lr2e-5-seed42/encoders.pt"
+query_max_length: 64
+doc_max_length: 256
+batch_size: 128
+index_type: "flat"

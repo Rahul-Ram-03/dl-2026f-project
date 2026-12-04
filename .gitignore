@@ -4,6 +4,10 @@ checkpoints
 data
 .venv
 
+# Logs and hyperparameters
+logs/
+hp/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
