@@ -8,7 +8,6 @@ def calculateRecall(relevancies: list[bool], query: Query):
     """
     return sum(relevancies) / query.getNumberOfRelevantDocuments()
 
-
 def calculatePrecision(relevancies: list[bool]):
     """
     Calculates Precision@k. The classifier gets punished when the query has fewer actual relevant documents than top_k. For the SQuAD dataset where it is 1 actual relevant document for each query, it gets punished with a k larger than 1.
