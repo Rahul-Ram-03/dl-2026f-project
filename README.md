@@ -1,6 +1,6 @@
 # 02456 Retrieval Project
 
-Starter code for information retrieval project work in the 02456 Deep Learning course (Fall 2026).
+Code for the information retrieval project in the 02456 Deep Learning course (Fall 2026).
 
 ## Setup
 
@@ -17,18 +17,19 @@ python main.py            # Run TF-IDF on FIQA
 python main.py top_k=20   # Override a config value
 ```
 
-This prints recall@k for the train, validation and test splits. Settings are managed with Hydra in `config/`.
+This prints Recall@k, Precision@k and MRR@k for the validation and test splits (add `eval_train=true` to include train). Settings are managed with Hydra in `config/`.
 
 ## Structure
 
 ```
 config/           Experiment, dataset, retriever, and model settings.
-main.py           Runs retrieval using TF-IDF and a preliminary evaluation pipeline.
+main.py           Runs retrieval (TF-IDF, BM25 or DPR) and evaluation.
+train.py          Trains DPR.
 src/
 ├── data_utils/   Dataset loading, corpus, document and query classes.
-├── retrievers/   Retriever base class, TF-IDF, BM25 and DPR.
-├── training/     DPR loss and trainer.
-└── evaluation/   Recall metric.
+├── retrievers/   Retriever base class, TF-IDF, BM25, DPR and the Transformer encoder.
+├── training/     DPR loss, data, trainer and validation.
+└── evaluation/   Precision@k, Recall@k and MRR.
 ```
 ## Repo structure
 
@@ -50,7 +51,6 @@ src/
 |
 +-- requirements.txt
 ```
-### DO NOT USE AI
 Please run the command `sh setup.sh` (on linux/mac) or `.\setup.ps1` (on windows) as your first step.<br><br>
 Please use relative paths (<code>./checkpoints/model1/checkpoint1...</code>) instead of fixed paths.<br><br>
 Use `hyperparams-local.json` for local testing. Modify `hyperparams.json` if and only if the (changes to the) param values have been agreed upon.<br><br>
