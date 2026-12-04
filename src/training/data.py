@@ -1,5 +1,5 @@
 """Training data for DPR: (query, positive passage) pairs and a batch sampler that keeps
-passages unique inside a batch. The collator is added in the next step."""
+passages unique inside a batch."""
 import random
 from collections import deque
 
@@ -7,7 +7,6 @@ import torch
 from torch.utils.data import Dataset, Sampler
 
 def _as_list(texts):
-    # FiQA stores a list of passages per query. SQuAD stores one string until Person A's fix (A1).
     return [texts] if isinstance(texts, str) else list(texts)
 
 def doc_key(text: str) -> str:
